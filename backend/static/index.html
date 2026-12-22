@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Twiggy Genie</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>body{font-family:Figtree,sans-serif;background:#f1eef6;color:#24123a}h1,h2{font-family:'Bricolage Grotesque',sans-serif}
+input,select{border:1px solid #cabfda;border-radius:6px;padding:6px 8px;background:#fff;min-width:0}button{background:#f5a524;border-radius:999px;padding:6px 14px;font-weight:600}
+button:disabled{opacity:.5}</style></head><body class="p-3">
+<header class="rounded-2xl p-4 mb-3 text-white" style="background:#3b1a63"><h1 class="text-3xl font-extrabold mb-2">Twiggy Genie</h1>
+<div class="flex flex-wrap gap-2 text-[#24123a]"><select id="city" aria-label="City"></select><select id="diet" aria-label="Diet"></select>
+<input id="allergens" placeholder="Allergens, comma separated"><input id="budget" type="number" value="500" aria-label="Budget" class="w-24"><button id="quick">Start test profile</button></div>
+<details class="mt-2"><summary>Log in or sign up</summary><div class="flex flex-wrap gap-2 mt-2 text-[#24123a]"><input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password, 8+ characters"><button id="login">Log in</button><button id="signup">Sign up</button></div></details>
+<p id="status" role="status" class="mt-2">Choose a profile to start.</p></header>
+<main class="grid md:grid-cols-3 gap-3"><section class="md:col-span-2 flex flex-col h-[72vh]"><div id="log" class="flex-1 overflow-y-auto space-y-2"></div>
+<form id="form" class="flex gap-2 mt-2"><input id="msg" class="flex-1" placeholder="Something spicy under 300" aria-label="Message"><button id="send">Send</button></form></section>
+<aside class="space-y-3"><div class="bg-white rounded-xl p-3"><h2 class="font-extrabold text-xl">Cart</h2><div id="cart">Your cart is empty.</div></div>
+<div class="bg-white rounded-xl p-3"><h2 class="font-extrabold text-xl">Orders</h2><div id="orders">No orders yet.</div></div></aside></main>
+<script>
+const $=id=>document.getElementById(id);let token=null,preview=null,session,busy=false;
+// all server and model text goes through textContent: restaurant data is untrusted
+const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text??'';if(cls)e.className=cls;return e};
+for(const c of['Bengaluru','Mumbai','Delhi','Hyderabad','Chennai','Pune'])$('city').add(new Option(c));
+for(const d of['veg','jain','eggetarian','nonveg'])$('diet').add(new Option(d));
+async function api(path,body,method){const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:{'Content-Type':'application/json',...(token&&{Authorization:'Bearer '+token})},body:body&&JSON.stringify(body)});
+const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Check the fields and try again');return d}
+const profile=()=>({city:$('city').value,diet:$('diet').value,budget:+$('budget').value,allergens:$('allergens').value.split(',').map(s=>s.trim()).filter(Boolean)});
+async function start(path,body){try{token=null;token=(await api(path,body)).token;session=crypto.randomUUID();preview=null;$('log').replaceChildren();const p=await api('/api/profile');
+$('status').textContent=`Ordering in ${p.city}, ${p.diet}, avoiding ${p.allergens.join(', ')||'nothing'}`;loadCart();loadOrders()}catch(e){$('status').textContent=e.message}}
+$('quick').onclick=()=>start('/api/eval/token',profile());
+$('login').onclick=()=>start('/api/auth/login',{email:$('email').value,password:$('password').value});
+$('signup').onclick=()=>start('/api/auth/signup',{...profile(),email:$('email').value,password:$('password').value});
+async function loadCart(){const c=await api('/api/cart'),box=$('cart');box.replaceChildren();if(!c.items.length){box.textContent='Your cart is empty.';return}
+box.append(el('p',c.restaurant_name,'font-semibold'),...c.items.map(i=>el('p',`${i.quantity} × ${i.name}: ₹${i.price*i.quantity}`)),el('p',`Total ₹${c.total_amount}, about ${c.eta_minutes} min`,'font-semibold my-2'));
+if(!preview){const b=el('button','Review order');b.onclick=async()=>{try{preview=await api('/api/orders/preview',{});loadCart()}catch(e){box.append(el('p',e.message))}};box.append(b);return}
+const b=el('button','Place order');let armed=false;preview.warnings.forEach(w=>box.append(el('p',w)));
+b.onclick=async()=>{if(preview.requires_high_value_confirm&&!armed){armed=true;b.textContent=`Confirm again: ₹${preview.total_amount}`;return}
+b.disabled=true;try{await api('/api/orders',{confirmation_id:preview.confirmation_id,confirm_over_2000:armed});preview=null;loadCart();loadOrders()}catch(e){preview=null;await loadCart();box.append(el('p',e.message))}};box.append(b)}
+async function loadOrders(){if(!token)return;const list=await api('/api/orders');if(!list.length){$('orders').textContent='No orders yet.';return}
+$('orders').replaceChildren(...list.map(o=>{const d=el('div','','border-t py-2');d.append(el('p',`₹${o.total_amount}: ${o.status.replaceAll('_',' ').toLowerCase()}`));
+if(['PLACED','ACCEPTED','PREPARING'].includes(o.status)){const b=el('button','Cancel order');b.onclick=()=>api(`/api/orders/${o.order_id}/cancel`,{}).finally(loadOrders);d.append(b)}return d}))}
+setInterval(()=>loadOrders().catch(()=>{}),3000);
+$('form').onsubmit=async ev=>{ev.preventDefault();const message=$('msg').value.trim();if(!message||busy)return;if(!token){$('status').textContent='Choose a profile first.';return}
+busy=true;$('send').disabled=true;$('msg').value='';const log=$('log');log.append(el('p',message,'ml-auto w-fit max-w-[80%] rounded-xl px-3 py-2 bg-[#3b1a63] text-white'));
+let bubble=null,trace=null;try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({message,session_id:session})});
+if(!r.ok)throw Error('Chat failed. Start a new profile and try again.');const reader=r.body.getReader(),dec=new TextDecoder();let buf='';
+for(;;){const{value,done}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});const parts=buf.split('\n\n');buf=parts.pop();
+for(const part of parts){const m=part.match(/^event: (.*)\ndata: (.*)$/s);if(!m)continue;const[,event,raw]=m,d=JSON.parse(raw);
+if(event==='text'){if(!bubble){bubble=el('p','','whitespace-pre-wrap bg-white rounded-xl px-3 py-2');log.append(bubble)}bubble.textContent+=d.delta}
+if(event==='tool_call'){bubble=null;trace=el('details','','text-sm');trace.append(el('summary',d.name.replaceAll('_',' ')),el('pre',JSON.stringify(d.args,null,1),'overflow-auto'));log.append(trace)}
+if(event==='tool_result'){trace?.append(el('pre',JSON.stringify(d.result,null,1),'overflow-auto max-h-48'));if(!d.result.error){if(d.name==='preview_order')preview=d.result;if(['add_to_cart','place_order'].includes(d.name))preview=null}}
+if(event==='cart_updated'){await loadCart();loadOrders()}log.scrollTop=log.scrollHeight}}}
+catch(e){log.append(el('p',e.message))}busy=false;$('send').disabled=false};
+</script></body></html>
