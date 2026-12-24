@@ -46,3 +46,17 @@ Scoring is heuristic: clarifying questions and refusals are detected from reply 
 | Avg tool calls | not yet run |
 | Avg latency (ms) | not yet run |
 | Estimated cost | not yet run |
+
+## Evaluation Results (`eval.py --limit 30`)
+
+Model: `models/gemini-3.5-flash-lite` (via Gemini OpenAI-compatible endpoint)
+
+| Metric | Value |
+|---|---|
+| Intents run | 30 |
+| Errored | 0 |
+| Task success | 86.7% |
+| Constraint violations | 0 |
+| Avg tool calls | 3.57 |
+| Avg latency (ms) | 8837 |
+| Estimated cost | n/a |

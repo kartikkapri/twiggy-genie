@@ -62,11 +62,25 @@ if __name__=="__main__":
     ap.add_argument("--limit",type=int,default=30)
     ap.add_argument("--base",default="http://127.0.0.1:8000")
     ap.add_argument("--price-per-mtok",type=float,default=float(os.getenv("PRICE_PER_MTOK","0")),help="blended USD per 1M tokens")
+    ap.add_argument("--delay",type=float,default=8.0,help="seconds to sleep between intents")
     args=ap.parse_args(); res=[]
     with httpx.Client(base_url=args.base,timeout=180) as http:
-        for it in json.loads((DATA/"intents.json").read_text(encoding="utf-8"))[:args.limit]:
-            try: r=run(http,it)
-            except Exception as e: r={"id":it["id"],"passed":False,"error":str(e),"violations":0,"tool_calls":0,"latency_ms":0,"tokens":0}
+        for idx, it in enumerate(json.loads((DATA/"intents.json").read_text(encoding="utf-8"))[:args.limit]):
+            if idx > 0 and args.delay > 0:
+                time.sleep(args.delay)
+            for attempt in range(3):
+                try:
+                    r=run(http,it)
+                    if "429" in str(r.get("error","")):
+                        raise RuntimeError(r["error"])
+                    break
+                except Exception as e:
+                    if "429" in str(e) and attempt < 2:
+                        print(f"{it['id']} 429 rate limit — waiting 30s (retry {attempt+1}/2)...")
+                        time.sleep(30)
+                        continue
+                    r={"id":it["id"],"passed":False,"error":str(e),"violations":0,"tool_calls":0,"latency_ms":0,"tokens":0}
+                    break
             res.append(r)
             print(r["id"],"PASS" if r["passed"] else "FAIL",r.get("error") or [k for k,v in r["checks"].items() if not v])
     done=[r for r in res if "error" not in r]; n=len(done) or 1
