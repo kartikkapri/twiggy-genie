@@ -60,3 +60,21 @@ Model: `models/gemini-3.5-flash-lite` (via Gemini OpenAI-compatible endpoint)
 | Avg tool calls | 3.57 |
 | Avg latency (ms) | 8837 |
 | Estimated cost | n/a |
+
+## Feature Status
+
+| Milestone | Feature | Status |
+|---|---|---|
+| M1 | FastAPI backend, SQLite database & seed data | Done |
+| M2 | JWT auth & `/api/eval/token` endpoint | Done |
+| M3 | MCP server (`/mcp`) with 8 exact ordering tools | Done |
+| M4 | Genie AI agent with code-level guardrails | Done |
+| M5 | Web UI & order history view | Done |
+| M6 | 30-intent evaluation (`eval.py --limit 30`) | Done |
+
+## AI Usage Log
+
+| Tool | Usage |
+|---|---|
+| Gemini | Debugging 404/429 API errors, adding retry/sleep logic to `eval.py`, and polishing `README.md` / `ARCHITECTURE.md` |
+| Claude / Coding Assistant | Initial scaffolding guidance, FastAPI/MCP integration review, and architecture trade-off notes |
